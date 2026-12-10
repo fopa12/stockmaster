@@ -1,0 +1,12 @@
+fastapi
+uvicorn[standard]
+sqlalchemy[asyncio]
+asyncpg
+alembic
+pydantic-settings
+email-validator
+python-multipart
+pyjwt
+bcrypt
+fpdf2
+tzdata

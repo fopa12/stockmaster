@@ -1,0 +1,21 @@
+# Secrets : ne JAMAIS envoyer sur GitHub
+.env
+*.env
+!.env.example
+
+# Python
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Node
+node_modules/
+dist/
+
+# Système
+.DS_Store
+Thumbs.db
+
+# Historique local de VS Code (contient des copies du .env)
+.history/

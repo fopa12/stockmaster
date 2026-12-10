@@ -1,0 +1,180 @@
+<p align="center">
+  <img src="frontend/public/logo.png" alt="Kamershoes" width="110">
+</p>
+
+<h1 align="center">StockMaster</h1>
+
+<p align="center">
+  <b>Gestion des stocks, des ventes et de la facturation pour une marque d'artisanat de cuir</b><br>
+  <i>Inventory, sales and invoicing for a handcrafted leather goods brand</i>
+</p>
+
+<p align="center">
+  <img alt="CI" src="https://github.com/fopa12/stockmaster/actions/workflows/ci.yml/badge.svg">
+  <img alt="Python" src="https://img.shields.io/badge/Python-3.13-3776AB?logo=python&logoColor=white">
+  <img alt="FastAPI" src="https://img.shields.io/badge/FastAPI-async-009688?logo=fastapi&logoColor=white">
+  <img alt="PostgreSQL" src="https://img.shields.io/badge/PostgreSQL-16+-4169E1?logo=postgresql&logoColor=white">
+  <img alt="React" src="https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black">
+  <img alt="Tests" src="https://img.shields.io/badge/tests-40%20pytest-2e7d4f">
+</p>
+
+<p align="center"><a href="#english">English version below ↓</a></p>
+
+![Tableau de bord](docs/screenshots/02-tableau-de-bord.png)
+
+---
+
+## 🇫🇷 Présentation
+
+**StockMaster** est le logiciel de gestion de **Kamershoes Canada**, une marque de mocassins, babouches, sandales, ceintures et maroquinerie **faits main à Douala (Cameroun)** et **expédiés depuis Winnipeg (Manitoba)**.
+
+Il répond à un problème réel : suivre un stock réparti sur **deux continents**, vendre en boutique et en ligne sans jamais vendre une paire qui n'existe plus, facturer avec les **bonnes taxes de chaque province** et connaître le **bénéfice réel** de chaque modèle.
+
+### Fonctionnalités
+
+| Module | Ce qu'il fait |
+|---|---|
+| **Catalogue** | Modèles et variantes (une ligne de stock par taille). Trois systèmes de tailles selon la catégorie : pointures EU → US/CA, ceintures cm → pouces, taille unique. Marge calculée en direct. |
+| **Stock multi-entrepôts** | Réceptions (atelier, fournisseurs), **transferts Douala → Winnipeg**, inventaires avec calcul automatique de l'écart, alertes de rupture, journal complet (qui, quoi, quand). |
+| **Ventes et caisse** | Panier par taille, **taxes canadiennes en direct** (TPS, TVQ, TVP, TVH selon la province), remises réservées au gérant, annulation qui remet en stock. |
+| **Factures PDF** | Bilingues FR/EN, avec logo, numérotation continue, mention « ANNULÉE » si besoin. |
+| **Rapports** | Chiffre d'affaires HT, coût des marchandises, bénéfice brut, marge, rentabilité par produit, ventes par canal, **taxes perçues séparées** (à reverser), export Excel. |
+| **Utilisateurs et rôles** | Admin, gérant, magasinier, vendeur. Chaque écran et chaque route de l'API respecte le rôle. Un vendeur ne voit ni les coûts ni les marges. |
+
+### Décisions techniques
+
+- **Le stock ne peut jamais devenir négatif**, même si deux personnes vendent la dernière paire à la même seconde : verrouillage de ligne PostgreSQL (`SELECT … FOR UPDATE`), contraintes `CHECK` en base, verrouillage dans un ordre fixe pour éviter les interblocages. Un test le prouve avec deux requêtes simultanées.
+- **Tout ou rien** : un transfert ou une vente de plusieurs lignes est une seule transaction. Si une ligne échoue, rien n'est enregistré.
+- **Journal immuable** : le stock ne change que par un mouvement tracé (type, quantité, référence, auteur, date).
+- **Bénéfice exact dans le temps** : le prix et le coût sont figés sur chaque ligne de vente au moment de la vente.
+- **Argent en `Decimal`**, jamais en nombre à virgule flottante, arrondi comptable au cent.
+- **Numérotation des factures sans trou** : le numéro n'est attribué qu'une fois toutes les vérifications passées.
+- **Idempotence** : une même commande en ligne (`ATK-…`) ne peut pas être enregistrée deux fois. C'est la base de l'intégration prévue avec la boutique en ligne.
+- **Journées comptées à l'heure de Winnipeg**, quel que soit le fuseau du serveur.
+- **Sécurité** : mots de passe bcrypt, jetons JWT à durée limitée, compte désactivé bloqué immédiatement, messages de connexion qui ne révèlent pas quels comptes existent, secrets hors du code (`.env`).
+
+### Architecture
+
+```mermaid
+flowchart LR
+  U[Navigateur<br/>React 19 + Vite] -- "/api (JSON + JWT)" --> A[FastAPI<br/>async]
+  A --> S[Services métier<br/>stock · taxes · factures]
+  S --> D[(PostgreSQL<br/>SQLAlchemy 2 + Alembic)]
+  A -. "à venir : API + webhooks" .- K[Boutique en ligne<br/>Kamershoes Canada]
+```
+
+| Couche | Technologies |
+|---|---|
+| Backend | Python, FastAPI (asynchrone), SQLAlchemy 2, asyncpg, Alembic, Pydantic, PyJWT, bcrypt, fpdf2 |
+| Base de données | PostgreSQL (verrous de ligne, contraintes, migrations versionnées) |
+| Frontend | React 19, React Router, Recharts, Vite, CSS sur mesure (responsive) |
+| Qualité | 40 tests pytest sur une vraie base PostgreSQL, intégration continue GitHub Actions |
+
+### Captures d'écran
+
+| | |
+|---|---|
+| ![Connexion](docs/screenshots/01-connexion.png) | ![Produits](docs/screenshots/03-produits.png) |
+| ![Fiche produit](docs/screenshots/04-fiche-produit.png) | ![Transfert](docs/screenshots/05-transfert-douala-winnipeg.png) |
+| ![Caisse et taxes](docs/screenshots/06-caisse-taxes.png) | ![Rapports](docs/screenshots/08-rapports.png) |
+| ![Ventes](docs/screenshots/07-ventes.png) | ![Journal](docs/screenshots/09-journal.png) |
+
+<p align="center"><img src="docs/screenshots/10-mobile.png" alt="Version mobile" width="260"></p>
+
+### Installation
+
+Prérequis : Python 3.12+, Node.js 20+, PostgreSQL 14+.
+
+```bash
+# 1. Base de données : créer deux bases vides, stockmaster et stockmaster_test
+
+# 2. Backend
+cd backend
+python -m venv venv
+venv\Scripts\activate            # Windows  (macOS/Linux : source venv/bin/activate)
+pip install -r requirements.txt
+copy .env.example .env           # puis remplir le mot de passe et la clé secrète
+alembic upgrade head             # crée les tables
+python -m app.seed               # entrepôts et catégories
+python -m app.create_admin       # premier compte administrateur
+uvicorn app.main:app --reload    # API sur http://127.0.0.1:8000/docs
+
+# 3. Frontend (second terminal)
+cd frontend
+npm install
+npm run dev                      # application sur http://localhost:5173
+```
+
+### Tests
+
+```bash
+cd backend
+pip install -r requirements-dev.txt
+pytest -v
+```
+
+Les tests utilisent la base `stockmaster_test`, vidée avant chaque test. Par sécurité, ils refusent de démarrer si le nom de la base ne se termine pas par `_test`. Ils couvrent l'authentification, les droits par rôle, les tailles par catégorie, les transferts tout-ou-rien, la concurrence, les taxes des provinces, la numérotation, les annulations, les factures et les rapports.
+
+### Feuille de route
+
+- [x] Catalogue, stock multi-entrepôts, ventes, factures, rapports, rôles
+- [x] Tests automatisés et intégration continue
+- [ ] Connexion à la boutique en ligne Kamershoes (réservation de stock au paiement, webhooks)
+- [ ] Mise en ligne (Docker, hébergement cloud)
+- [ ] Interface entièrement bilingue FR/EN
+
+---
+
+<a id="english"></a>
+
+## 🇬🇧 Overview
+
+**StockMaster** is the back-office software of **Kamershoes Canada**, a brand of loafers, babouches, sandals, belts and leather goods **handmade in Douala, Cameroon** and **shipped from Winnipeg, Manitoba**.
+
+It solves a real business problem: tracking inventory split across **two continents**, selling in store and online without ever overselling, invoicing with the **correct sales tax for each province**, and knowing the **true profit** of every product.
+
+### Features
+
+| Module | What it does |
+|---|---|
+| **Catalogue** | Products and variants (one stock line per size). Three size systems by category: EU shoe sizes → US/CA, belts cm → inches, one size. Live margin calculation. |
+| **Multi-warehouse inventory** | Receiving, **Douala → Winnipeg transfers**, stock counts with automatic variance, low-stock alerts, full audit trail (who, what, when). |
+| **Sales / point of sale** | Per-size cart, **live Canadian sales tax** (GST, QST, PST, HST by province), manager-only discounts, cancellations that restock automatically. |
+| **PDF invoices** | Bilingual FR/EN, branded, gap-free numbering, clearly marked "CANCELLED" when voided. |
+| **Reports** | Net revenue, cost of goods sold, gross profit, margin, profitability per product, sales by channel, **taxes collected kept separate** (owed to government), Excel export. |
+| **Users and roles** | Admin, manager, storekeeper, seller, enforced on every screen and every API route. Sellers never see costs or margins. |
+
+### Engineering highlights
+
+- **Stock can never go negative**, even when two people sell the last pair at the same second: PostgreSQL row locks (`SELECT … FOR UPDATE`), database `CHECK` constraints and a fixed lock order to prevent deadlocks, proven by a concurrency test.
+- **All-or-nothing transactions** for multi-line transfers and sales.
+- **Immutable movement ledger**: stock only changes through a recorded movement.
+- **Historical accuracy**: price and cost are frozen on each sale line.
+- **Money as `Decimal`** with accounting rounding, never floats.
+- **Gap-free invoice numbers**, assigned only after every check passes.
+- **Idempotency**: an online order (`ATK-…`) can never be recorded twice, the foundation for the planned e-commerce integration.
+- **Business days in Winnipeg time**, whatever the server time zone.
+- **Security**: bcrypt passwords, short-lived JWTs, deactivated accounts blocked instantly, non-enumerating login errors, secrets kept out of the code.
+
+### Stack
+
+Python · FastAPI (async) · SQLAlchemy 2 · Alembic · PostgreSQL · Pydantic · React 19 · Vite · Recharts · pytest (40 tests) · GitHub Actions
+
+### Getting started
+
+See the **Installation** and **Tests** sections above: the commands are the same.
+
+### Roadmap
+
+- [x] Catalogue, multi-warehouse inventory, sales, invoices, reports, roles
+- [x] Automated tests and continuous integration
+- [ ] Integration with the Kamershoes online store (stock reservation at checkout, webhooks)
+- [ ] Deployment (Docker, cloud hosting)
+- [ ] Fully bilingual FR/EN interface
+
+---
+
+<p align="center">
+  Conçu et développé par <b>Fopa-dev</b> · Designed and built by <b>Fopa-dev</b><br>
+  <a href="https://github.com/fopa12">GitHub</a>
+</p>
