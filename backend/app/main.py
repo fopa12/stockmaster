@@ -25,6 +25,11 @@ app.include_router(sales.router, prefix="/api")
 app.include_router(dashboard.router, prefix="/api")
 
 
+@app.get("/", include_in_schema=False)
+async def root():
+    return {"application": "StockMaster API", "documentation": "/docs", "etat": "/api/health"}
+
+
 @app.get("/api/health", tags=["Système"])
 async def health():
     return {"status": "ok"}

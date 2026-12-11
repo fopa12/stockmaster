@@ -48,7 +48,7 @@ def build_invoice_pdf(sale: SaleOut, lang: str = "fr") -> bytes:
     # En-tête : logo à gauche, coordonnées au centre, drapeau à droite
     top = pdf.get_y()
     text_x = pdf.l_margin
-    logo = Path(settings.logo_path)
+    logo = settings.logo_file
     if logo.is_file():
         info = pdf.image(str(logo), x=pdf.l_margin, y=top, h=30)
         text_x = pdf.l_margin + info.rendered_width + 6   # largeur réelle du logo + marge
