@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordRequestForm
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 from sqlalchemy import func, select
@@ -9,6 +9,7 @@ from app.database import get_session
 from app.deps import get_current_user, require_roles
 from app.models import Role, User
 from app.security import create_access_token, hash_password, verify_password
+from app.services.login_guard import check_not_blocked, clear_failures, client_ip, record_failure
 
 router = APIRouter(tags=["Authentification et utilisateurs"])
 
@@ -60,14 +61,24 @@ class PasswordChange(BaseModel):
 # ---------- Connexion ----------
 
 @router.post("/auth/login", response_model=Token)
-async def login(form: OAuth2PasswordRequestForm = Depends(), session: AsyncSession = Depends(get_session)):
-    """Le champ « username » reçoit l'adresse e-mail."""
-    user = await session.scalar(select(User).where(func.lower(User.email) == form.username.lower().strip()))
+async def login(
+    request: Request,
+    form: OAuth2PasswordRequestForm = Depends(),
+    session: AsyncSession = Depends(get_session),
+):
+    """Le champ « username » reçoit l'adresse e-mail. 5 échecs en 15 minutes bloquent le compte (429)."""
+    email = form.username.lower().strip()
+    ip = client_ip(request)
+    await check_not_blocked(session, email, ip)
+
+    user = await session.scalar(select(User).where(func.lower(User.email) == email))
     # Même message que le compte existe ou non : on ne révèle pas quels e-mails sont inscrits
     if not user or not verify_password(form.password, user.hashed_password):
+        await record_failure(session, email, ip)
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "E-mail ou mot de passe incorrect")
     if not user.is_active:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Compte désactivé")
+    await clear_failures(session, email)
     return Token(access_token=create_access_token(user.id, user.role.value))
 
 

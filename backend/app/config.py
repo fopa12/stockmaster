@@ -15,6 +15,11 @@ class Settings(BaseSettings):
     secret_key: str = "change-moi"
     access_token_expire_minutes: int = 60
 
+    # Limite des tentatives de connexion
+    login_max_failures: int = 5        # par e-mail
+    login_max_failures_ip: int = 20    # par adresse IP (plusieurs e-mails essayés)
+    login_window_minutes: int = 15
+
     # Pooler de connexions (Supabase / Neon en ligne). Vide = détection automatique.
     db_pooler: bool | None = None
 
