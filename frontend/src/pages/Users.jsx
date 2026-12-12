@@ -68,7 +68,7 @@ function UserForm({ user, onSaved, onCancel }) {
 }
 
 export default function Users() {
-  const { user: me } = useAuth();
+  const { user: me, config } = useAuth();
   const [users, setUsers] = useState(null);
   const [editing, setEditing] = useState(undefined); // undefined = fermé, null = nouveau, objet = modification
   const [notice, setNotice] = useState(null);
@@ -91,8 +91,9 @@ export default function Users() {
           <h1 className="page-title">Utilisateurs</h1>
           <p className="muted">Qui peut se connecter à StockMaster, et avec quels droits.</p>
         </div>
-        <button className="btn-gold" onClick={() => setEditing(null)}>+ Nouveau compte</button>
+        {!config.demo && <button className="btn-gold" onClick={() => setEditing(null)}>+ Nouveau compte</button>}
       </div>
+      {config.demo && <div className="form-ok">Dans la démo, les comptes sont partagés par tous les visiteurs : ils ne peuvent pas être modifiés.</div>}
       <Notice notice={notice} onDone={() => setNotice(null)} />
       {!users ? <div className="loading">Chargement…</div> : (
         <div className="card no-pad">
@@ -106,8 +107,8 @@ export default function Users() {
                   <td>{u.language.toUpperCase()}</td>
                   <td><span className={`status ${u.is_active ? "confirmed" : "cancelled"}`}>{u.is_active ? "Actif" : "Désactivé"}</span></td>
                   <td className="r nowrap">
-                    <button className="btn-light small-btn" onClick={() => setEditing(u)}>Modifier</button>
-                    {u.id !== me.id && (
+                    {!config.demo && <button className="btn-light small-btn" onClick={() => setEditing(u)}>Modifier</button>}
+                    {!config.demo && u.id !== me.id && (
                       <button className="btn-light small-btn" onClick={() => toggle(u)}>{u.is_active ? "Désactiver" : "Réactiver"}</button>
                     )}
                   </td>

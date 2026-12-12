@@ -63,3 +63,72 @@ Après la dernière ligne, ton ordinateur utilise de nouveau ta base locale (`.e
 - **Base gratuite** : Supabase limite le plan gratuit à 2 projets actifs (Kamershoes + StockMaster) et met en pause un projet sans activité pendant une semaine. Avant un entretien, ouvre l'application ou le tableau de bord Supabase pour réveiller la base (bouton *Resume project* si elle est en pause).
 - **Chaque `git push`** sur `main` redéploie l'API et l'interface automatiquement. En parallèle, la CI GitHub relance les 40 tests : vérifie qu'elle reste verte.
 - **Secrets** : ils vivent uniquement dans le `.env` local et dans les variables Vercel. Jamais dans le code ni dans un message.
+
+---
+
+# Version de démonstration (pour les recruteurs)
+
+La version ci-dessus sert au **vrai** stock de Kamershoes : elle n'a pas de compte public.
+La démo est une **copie séparée** : sa propre base (Neon, gratuit), sa propre API et sa propre interface,
+avec des données fictives **remises à zéro chaque nuit** et des boutons « Entrer comme… » sur l'écran de connexion.
+
+| Élément | Hébergement | Projet |
+|---|---|---|
+| Base PostgreSQL | Neon | `stockmaster-demo` |
+| API (mode démo) | Vercel | `stockmaster-demo-api` (dossier `backend`) |
+| Interface | Vercel | `stockmaster-demo` (dossier `frontend`) |
+
+## D1. Base Neon
+
+1. neon.com → connexion avec GitHub → **New project** `stockmaster-demo`, région **AWS US East 1 (N. Virginia)**.
+2. Bouton **Connect** : copie deux adresses dans le Bloc-notes :
+   - **Connection pooling désactivé** (adresse « directe ») : pour ton ordinateur ;
+   - **Connection pooling activé** (`-pooler` dans l'adresse) : pour Vercel.
+
+Inutile de modifier ces adresses : StockMaster adapte lui-même `sslmode` et `channel_binding`.
+
+## D2. Créer les tables et les données fictives
+
+Dans `backend`, venv activé :
+
+```powershell
+$env:DATABASE_URL = "ADRESSE-NEON-DIRECTE"
+$env:DEMO_MODE = "true"
+alembic upgrade head
+python -m app.demo
+Remove-Item Env:DATABASE_URL, Env:DEMO_MODE
+```
+
+`python -m app.demo` **vide** la base avant de la remplir : il refuse de tourner sans `DEMO_MODE=true`.
+
+## D3. API de démo sur Vercel
+
+Nouveau projet depuis le dépôt `stockmaster` : nom `stockmaster-demo-api`, **Root Directory** `backend`. Variables :
+
+| Nom | Valeur |
+|---|---|
+| `DATABASE_URL` | adresse Neon **avec pooling** |
+| `SECRET_KEY` | une nouvelle clé (`python -c "import secrets; print(secrets.token_urlsafe(48))"`) |
+| `DEMO_MODE` | `true` |
+| `CRON_SECRET` | une autre clé générée de la même façon |
+
+Région : laisse **Washington (iad1)**, proche de la base Neon.
+Le fichier `backend/vercel.json` déclare la remise à zéro chaque nuit (`/api/demo/reset`) ; Vercel envoie `CRON_SECRET` à chaque appel.
+(La même tâche existe aussi sur l'API réelle, mais elle y répond « introuvable » et ne fait rien.)
+
+## D4. Interface de démo sur Vercel
+
+Nouveau projet depuis le même dépôt : nom `stockmaster-demo`, **Root Directory** `frontend`. Une variable :
+
+| Nom | Valeur |
+|---|---|
+| `VITE_API_URL` | `https://<adresse-de-stockmaster-demo-api>.vercel.app` |
+
+## D5. Autoriser l'interface de démo à appeler l'API de démo
+
+Dans le projet `stockmaster-demo-api` → Settings → Environment Variables, ajoute
+`ALLOWED_ORIGINS` = `https://<adresse-de-stockmaster-demo>.vercel.app`, puis **Redeploy**.
+
+## D6. Partager
+
+C'est l'adresse de **l'interface de démo** qu'on met sur le CV, LinkedIn et le README, jamais celle de la version réelle.

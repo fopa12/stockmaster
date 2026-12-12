@@ -4,12 +4,19 @@ from pydantic import BaseModel, ConfigDict, EmailStr, Field
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import settings
 from app.database import get_session
 from app.deps import get_current_user, require_roles
 from app.models import Role, User
 from app.security import create_access_token, hash_password, verify_password
 
 router = APIRouter(tags=["Authentification et utilisateurs"])
+
+
+def forbid_in_demo():
+    """Dans la démo publique, les comptes sont partagés : on ne peut ni les créer, ni les modifier."""
+    if settings.demo_mode:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Désactivé dans la démo : les comptes sont partagés par tous les visiteurs")
 
 
 # ---------- Schémas ----------
@@ -69,7 +76,7 @@ async def me(user: User = Depends(get_current_user)):
     return user
 
 
-@router.post("/auth/me/password", status_code=status.HTTP_204_NO_CONTENT)
+@router.post("/auth/me/password", status_code=status.HTTP_204_NO_CONTENT, dependencies=[Depends(forbid_in_demo)])
 async def change_my_password(
     data: PasswordChange,
     user: User = Depends(get_current_user),
@@ -92,7 +99,7 @@ async def list_users(
     return (await session.scalars(select(User).order_by(User.full_name))).all()
 
 
-@router.post("/users", response_model=UserOut, status_code=status.HTTP_201_CREATED)
+@router.post("/users", response_model=UserOut, status_code=status.HTTP_201_CREATED, dependencies=[Depends(forbid_in_demo)])
 async def create_user(
     data: UserCreate,
     _: User = Depends(require_roles(Role.ADMIN)),
@@ -110,7 +117,7 @@ async def create_user(
     return user
 
 
-@router.patch("/users/{user_id}", response_model=UserOut)
+@router.patch("/users/{user_id}", response_model=UserOut, dependencies=[Depends(forbid_in_demo)])
 async def update_user(
     user_id: int,
     data: UserUpdate,

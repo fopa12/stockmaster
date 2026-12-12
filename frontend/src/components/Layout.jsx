@@ -13,7 +13,7 @@ const NAV = [
 ];
 
 export default function Layout() {
-  const { user, logout, hasRole } = useAuth();
+  const { user, logout, hasRole, config } = useAuth();
   const [open, setOpen] = useState(false);
   const initials = user.full_name.split(" ").map((p) => p[0]).slice(0, 2).join("").toUpperCase();
 
@@ -50,6 +50,12 @@ export default function Layout() {
       </aside>
 
       <div className="main">
+        {config.demo && (
+          <div className="demo-banner">
+            Démo · données fictives remises à zéro chaque nuit ·{" "}
+            <a href="https://github.com/fopa12/stockmaster" target="_blank" rel="noreferrer">voir le code sur GitHub</a>
+          </div>
+        )}
         <header className="topbar">
           <button className="icon-btn menu-btn" onClick={() => setOpen(!open)} aria-label="Menu">
             <Icon name="menu" />

@@ -2,23 +2,26 @@ import { useState } from "react";
 import { useAuth } from "../auth";
 
 export default function Login() {
-  const { login } = useAuth();
+  const { login, config } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
-  const submit = async (e) => {
-    e.preventDefault();
+  const enter = async (mail, pass) => {
     setError("");
     setBusy(true);
     try {
-      await login(email, password);
+      await login(mail, pass);
     } catch (err) {
       setError(err.message);
     } finally {
       setBusy(false);
     }
+  };
+  const submit = (e) => {
+    e.preventDefault();
+    enter(email, password);
   };
 
   return (
@@ -48,6 +51,22 @@ export default function Login() {
           {error && <div className="form-error" role="alert">{error}</div>}
 
           <button className="btn-gold" disabled={busy}>{busy ? "Connexion…" : "Se connecter"}</button>
+
+          {config.demo && (
+            <div className="demo-box">
+              <strong>Version de démonstration</strong>
+              <p>Données fictives, remises à zéro chaque nuit. Essaie tout librement : ventes, factures, transferts…</p>
+              <div className="demo-buttons">
+                {config.accounts.map((a) => (
+                  <button key={a.email} type="button" className="btn-light" disabled={busy}
+                          onClick={() => enter(a.email, a.password)}>
+                    Entrer comme {a.label}
+                  </button>
+                ))}
+              </div>
+              <small>{config.accounts.map((a) => `${a.email} / ${a.password}`).join(" · ")}</small>
+            </div>
+          )}
         </form>
       </section>
     </div>

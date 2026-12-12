@@ -1,27 +1,24 @@
-import uuid
 from datetime import datetime
-from zoneinfo import ZoneInfo
 from decimal import Decimal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import Response
-from sqlalchemy import func, select, update
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.config import settings
 from app.database import get_session
 from app.deps import get_current_user, require_roles
 from app.invoice import build_invoice_pdf
 from app.models import (
-    MovementType, Product, ProductVariant, Role, Sale, SaleChannel, SaleItem, SaleStatus, StockMovement, User,
-    Warehouse,
+    MovementType, Product, ProductVariant, Role, Sale, SaleChannel, SaleItem, SaleStatus, User, Warehouse,
 )
 from app.schemas_sales import (
     CancelIn, ProfitReport, SaleIn, SaleItemOut, SaleOut, SaleSummary, TopProduct,
 )
-from app.services.stock import apply_movement, get_variant, get_warehouse
-from app.taxes import compute_taxes, money
+from app.services.sales import record_sale
+from app.services.stock import apply_movement
+from app.taxes import money
 
 router = APIRouter(tags=["Ventes et rapports"], dependencies=[Depends(get_current_user)])
 
@@ -70,51 +67,7 @@ async def _to_out(session: AsyncSession, sale: Sale) -> SaleOut:
 
 @router.post("/sales", response_model=SaleOut, status_code=status.HTTP_201_CREATED)
 async def create_sale(data: SaleIn, user: User = Depends(can_sell), session: AsyncSession = Depends(get_session)):
-    if data.external_ref and await session.scalar(select(Sale.id).where(Sale.external_ref == data.external_ref)):
-        raise HTTPException(status.HTTP_409_CONFLICT, f"La commande {data.external_ref} est déjà enregistrée")
-
-    wh = await get_warehouse(session, data.warehouse_code)
-
-    # 1) On vérifie et on sort le stock AVANT de créer la vente :
-    #    une vente refusée (stock insuffisant…) ne consomme pas de numéro -> numérotation sans trou.
-    token = f"TMP-{uuid.uuid4().hex[:12]}"
-    items, subtotal = [], Decimal("0")
-    for line in sorted(data.lines, key=lambda l: l.sku.upper()):
-        variant = await get_variant(session, line.sku)
-        product = await session.get(Product, variant.product_id)
-        if not product.is_active:
-            raise HTTPException(status.HTTP_400_BAD_REQUEST, f"{product.name} n'est plus en vente")
-
-        price = product.sale_price
-        if line.unit_price is not None and line.unit_price != product.sale_price:
-            if user.role not in (Role.ADMIN, Role.MANAGER):
-                raise HTTPException(status.HTTP_403_FORBIDDEN, "Seul un gérant peut modifier le prix de vente")
-            price = line.unit_price
-
-        await apply_movement(
-            session, variant=variant, warehouse=wh, type=MovementType.SALE_OUT,
-            quantity=-line.quantity, reference=token, user_id=user.id,
-        )
-        items.append(SaleItem(
-            variant_id=variant.id, warehouse_id=wh.id, quantity=line.quantity,
-            unit_price=price, unit_cost=product.cost_price,  # coût figé au jour de la vente
-        ))
-        subtotal += money(price * line.quantity)
-
-    # 2) Tout est bon : on crée la vente et on lui donne son numéro définitif
-    taxes = compute_taxes(subtotal, data.province)
-    sale = Sale(
-        number=token, channel=data.channel, external_ref=data.external_ref,
-        province=data.province, customer_name=data.customer_name, customer_email=data.customer_email,
-        subtotal=subtotal, gst=taxes["gst"], pst=taxes["pst"], hst=taxes["hst"], total=taxes["total"],
-        created_by=user.id, items=items,
-    )
-    session.add(sale)
-    await session.flush()  # obtient l'id
-    sale.number = f"SM-{datetime.now(ZoneInfo(settings.business_timezone)):%Y}-{sale.id:05d}"
-    await session.execute(
-        update(StockMovement).where(StockMovement.reference == token).values(reference=sale.number)
-    )
+    sale = await record_sale(session, data, user)
     await session.commit()
     return await _to_out(session, await _load_sale(session, sale.id))
 

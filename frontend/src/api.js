@@ -1,6 +1,10 @@
 // Petit client pour l'API StockMaster : ajoute le jeton et traduit les erreurs.
 const TOKEN_KEY = "stockmaster_token";
 
+// Vide = même adresse que l'interface (proxy Vite en local, rewrite Vercel en ligne).
+// Renseigné (VITE_API_URL) pour une interface qui appelle une autre API, comme la démo.
+export const API_BASE = (import.meta.env.VITE_API_URL || "").replace(/\/$/, "");
+
 export const getToken = () => localStorage.getItem(TOKEN_KEY);
 export const setToken = (t) => localStorage.setItem(TOKEN_KEY, t);
 export const clearToken = () => localStorage.removeItem(TOKEN_KEY);
@@ -35,7 +39,7 @@ export async function api(path, { method = "GET", body, form } = {}) {
 
   let res;
   try {
-    res = await fetch(`/api${path}`, { method, headers, body: payload });
+    res = await fetch(`${API_BASE}/api${path}`, { method, headers, body: payload });
   } catch {
     throw new ApiError(0, "Serveur injoignable. Le backend est-il démarré ?");
   }
@@ -54,7 +58,7 @@ export async function api(path, { method = "GET", body, form } = {}) {
 // Ouvre un PDF protégé (facture) dans un nouvel onglet
 export async function openPdf(path) {
   const win = window.open("", "_blank"); // ouvert tout de suite, sinon le navigateur le bloque
-  const res = await fetch(`/api${path}`, { headers: { Authorization: `Bearer ${getToken()}` } });
+  const res = await fetch(`${API_BASE}/api${path}`, { headers: { Authorization: `Bearer ${getToken()}` } });
   if (!res.ok) {
     win?.close();
     throw new ApiError(res.status, "Impossible d'ouvrir la facture");

@@ -15,8 +15,13 @@ class Settings(BaseSettings):
     secret_key: str = "change-moi"
     access_token_expire_minutes: int = 60
 
-    # Pooler de connexions (Supabase en ligne). Vide = détection automatique.
+    # Pooler de connexions (Supabase / Neon en ligne). Vide = détection automatique.
     db_pooler: bool | None = None
+
+    # Version de démonstration publique (données fictives remises à zéro chaque nuit)
+    demo_mode: bool = False
+    cron_secret: str | None = None   # Vercel l'envoie à la tâche planifiée de remise à zéro
+    allowed_origins: str = ""        # adresses d'interfaces autorisées en plus (séparées par des virgules)
 
     # Informations imprimées sur les factures
     company_name: str = "Kamershoes Canada"
@@ -28,10 +33,23 @@ class Settings(BaseSettings):
     @field_validator("database_url")
     @classmethod
     def use_asyncpg(cls, v: str) -> str:
-        """Accepte l'adresse telle que Supabase la donne (postgresql://…) et choisit le bon pilote."""
+        """
+        Accepte l'adresse telle que Supabase ou Neon la donne et l'adapte au pilote asyncpg :
+        postgresql:// -> postgresql+asyncpg://, sslmode=… -> ssl=…, channel_binding retiré (non géré par asyncpg).
+        """
+        v = v.strip()
         for prefix in ("postgresql://", "postgres://"):
             if v.startswith(prefix):
-                return "postgresql+asyncpg://" + v[len(prefix):]
+                v = "postgresql+asyncpg://" + v[len(prefix):]
+        if "?" in v:
+            base, query = v.split("?", 1)
+            params = []
+            for part in query.split("&"):
+                key = part.split("=", 1)[0]
+                if key == "channel_binding" or not part:
+                    continue
+                params.append("ssl=" + part.split("=", 1)[1] if key == "sslmode" else part)
+            v = base + ("?" + "&".join(params) if params else "")
         return v
 
     @model_validator(mode="after")
@@ -44,7 +62,13 @@ class Settings(BaseSettings):
     def use_db_pooler(self) -> bool:
         if self.db_pooler is not None:
             return self.db_pooler
-        return "pooler.supabase.com" in self.database_url or bool(os.environ.get("VERCEL"))
+        url = self.database_url
+        return "pooler.supabase.com" in url or "-pooler." in url or bool(os.environ.get("VERCEL"))
+
+    @property
+    def cors_origins(self) -> list[str]:
+        local = ["http://localhost:5173", "http://127.0.0.1:5173"]
+        return local + [o.strip().rstrip("/") for o in self.allowed_origins.split(",") if o.strip()]
 
     @property
     def logo_file(self) -> Path:

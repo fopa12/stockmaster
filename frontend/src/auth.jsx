@@ -13,6 +13,12 @@ export const ROLE_LABELS = {
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(Boolean(getToken()));
+  const [config, setConfig] = useState({ demo: false, accounts: [] });
+
+  // Version de démo ? (lu sans connexion, pour l'écran de connexion et le bandeau)
+  useEffect(() => {
+    api("/config").then((c) => setConfig({ accounts: [], ...c })).catch(() => {});
+  }, []);
 
   const logout = useCallback(() => {
     clearToken();
@@ -43,7 +49,7 @@ export function AuthProvider({ children }) {
   const hasRole = (...roles) => user && (user.role === "admin" || roles.includes(user.role));
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, logout, hasRole }}>{children}</AuthContext.Provider>
+    <AuthContext.Provider value={{ user, loading, login, logout, hasRole, config }}>{children}</AuthContext.Provider>
   );
 }
 
