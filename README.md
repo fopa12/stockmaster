@@ -15,11 +15,18 @@
   <img alt="FastAPI" src="https://img.shields.io/badge/FastAPI-async-009688?logo=fastapi&logoColor=white">
   <img alt="PostgreSQL" src="https://img.shields.io/badge/PostgreSQL-16+-4169E1?logo=postgresql&logoColor=white">
   <img alt="React" src="https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black">
-  <img alt="Tests" src="https://img.shields.io/badge/tests-40%20pytest-2e7d4f">
+  <img alt="Tests" src="https://img.shields.io/badge/tests-49%20pytest-2e7d4f">
 </p>
 
 <p align="center"><a href="#english">English version below ↓</a></p>
-<p align="center"><b>🌐 Démo en ligne / Live demo : <a href="https://stockmaster-web-five.vercel.app">stockmaster-web-five.vercel.app</a></b></p>
+<p align="center">
+  <b>🌐 Démo en ligne / Live demo :</b> <a href="https://stockmaster-demo.vercel.app">stockmaster-demo.vercel.app</a><br>
+  <sub>Données fictives, remises à zéro chaque nuit · un clic sur « Entrer comme Administrateur » · <i>Fictional data, one-click login</i></sub>
+</p>
+<p align="center">
+  <b>🔒 Version en production / Production :</b> <a href="https://stockmaster-web-five.vercel.app">stockmaster-web-five.vercel.app</a><br>
+  <sub>Utilisée pour le vrai stock de Kamershoes Canada, accès réservé · <i>Live business instance, restricted access</i></sub>
+</p>
 
 ![Tableau de bord](docs/screenshots/02-tableau-de-bord.png)
 
@@ -52,7 +59,8 @@ Il répond à un problème réel : suivre un stock réparti sur **deux continent
 - **Numérotation des factures sans trou** : le numéro n'est attribué qu'une fois toutes les vérifications passées.
 - **Idempotence** : une même commande en ligne (`ATK-…`) ne peut pas être enregistrée deux fois. C'est la base de l'intégration prévue avec la boutique en ligne.
 - **Journées comptées à l'heure de Winnipeg**, quel que soit le fuseau du serveur.
-- **Sécurité** : mots de passe bcrypt, jetons JWT à durée limitée, compte désactivé bloqué immédiatement, messages de connexion qui ne révèlent pas quels comptes existent, secrets hors du code (`.env`).
+- **Sécurité** : mots de passe bcrypt, jetons JWT à durée limitée, compte désactivé bloqué immédiatement, messages de connexion qui ne révèlent pas quels comptes existent, secrets hors du code (`.env`), refus de démarrer en ligne sans clé secrète solide.
+- **Production et démonstration séparées** : le même code tourne en deux exemplaires, chacun avec sa propre base. La démo publique se remet à zéro chaque nuit (tâche planifiée Vercel protégée par un secret), ses comptes partagés ne peuvent pas être modifiés, et la remise à zéro refuse de s'exécuter sur une base qui n'est pas une base de démo.
 
 ### Architecture
 
@@ -64,12 +72,20 @@ flowchart LR
   A -. "à venir : API + webhooks" .- K[Boutique en ligne<br/>Kamershoes Canada]
 ```
 
+**Mise en ligne** (détails dans [`docs/DEPLOIEMENT.md`](docs/DEPLOIEMENT.md)) :
+
+| | Interface | API | Base de données |
+|---|---|---|---|
+| **Production** | Vercel | Vercel, région Montréal | Supabase, `ca-central-1` |
+| **Démo publique** | Vercel | Vercel, remise à zéro chaque nuit | Neon, `us-east-1` |
+
 | Couche | Technologies |
 |---|---|
 | Backend | Python, FastAPI (asynchrone), SQLAlchemy 2, asyncpg, Alembic, Pydantic, PyJWT, bcrypt, fpdf2 |
 | Base de données | PostgreSQL (verrous de ligne, contraintes, migrations versionnées) |
 | Frontend | React 19, React Router, Recharts, Vite, CSS sur mesure (responsive) |
-| Qualité | 40 tests pytest sur une vraie base PostgreSQL, intégration continue GitHub Actions |
+| Hébergement | Vercel (fonctions Python et site statique), Supabase et Neon (PostgreSQL managé) |
+| Qualité | 49 tests pytest sur une vraie base PostgreSQL, intégration continue GitHub Actions |
 
 ### Captures d'écran
 
@@ -114,14 +130,15 @@ pip install -r requirements-dev.txt
 pytest -v
 ```
 
-Les tests utilisent la base `stockmaster_test`, vidée avant chaque test. Par sécurité, ils refusent de démarrer si le nom de la base ne se termine pas par `_test`. Ils couvrent l'authentification, les droits par rôle, les tailles par catégorie, les transferts tout-ou-rien, la concurrence, les taxes des provinces, la numérotation, les annulations, les factures et les rapports.
+Les tests utilisent la base `stockmaster_test`, vidée avant chaque test. Par sécurité, ils refusent de démarrer si le nom de la base ne se termine pas par `_test`. Ils couvrent l'authentification, les droits par rôle, les tailles par catégorie, les transferts tout-ou-rien, la concurrence, les taxes des provinces, la numérotation, les annulations, les factures, les rapports et les protections de la démo publique.
 
 ### Feuille de route
 
 - [x] Catalogue, stock multi-entrepôts, ventes, factures, rapports, rôles
 - [x] Tests automatisés et intégration continue
+- [x] Mise en ligne : production (Vercel + Supabase) et démo publique (Vercel + Neon)
+- [ ] Limite de tentatives de connexion
 - [ ] Connexion à la boutique en ligne Kamershoes (réservation de stock au paiement, webhooks)
-- [ ] Mise en ligne (Docker, hébergement cloud)
 - [ ] Interface entièrement bilingue FR/EN
 
 ---
@@ -155,11 +172,17 @@ It solves a real business problem: tracking inventory split across **two contine
 - **Gap-free invoice numbers**, assigned only after every check passes.
 - **Idempotency**: an online order (`ATK-…`) can never be recorded twice, the foundation for the planned e-commerce integration.
 - **Business days in Winnipeg time**, whatever the server time zone.
-- **Security**: bcrypt passwords, short-lived JWTs, deactivated accounts blocked instantly, non-enumerating login errors, secrets kept out of the code.
+- **Security**: bcrypt passwords, short-lived JWTs, deactivated accounts blocked instantly, non-enumerating login errors, secrets kept out of the code, refuses to start online without a strong secret key.
+- **Separate production and demo**: the same code runs as two instances with their own databases. The public demo resets every night (Vercel cron protected by a secret), its shared accounts can't be modified, and the reset refuses to run on a non-demo database.
 
 ### Stack
 
-Python · FastAPI (async) · SQLAlchemy 2 · Alembic · PostgreSQL · Pydantic · React 19 · Vite · Recharts · pytest (40 tests) · GitHub Actions
+Python · FastAPI (async) · SQLAlchemy 2 · Alembic · PostgreSQL · Pydantic · React 19 · Vite · Recharts · pytest (49 tests) · GitHub Actions · Vercel · Supabase · Neon
+
+| | Frontend | API | Database |
+|---|---|---|---|
+| **Production** | Vercel | Vercel, Montréal region | Supabase, `ca-central-1` |
+| **Public demo** | Vercel | Vercel, nightly reset | Neon, `us-east-1` |
 
 ### Getting started
 
@@ -169,8 +192,9 @@ See the **Installation** and **Tests** sections above: the commands are the same
 
 - [x] Catalogue, multi-warehouse inventory, sales, invoices, reports, roles
 - [x] Automated tests and continuous integration
+- [x] Deployment: production (Vercel + Supabase) and public demo (Vercel + Neon)
+- [ ] Login rate limiting
 - [ ] Integration with the Kamershoes online store (stock reservation at checkout, webhooks)
-- [ ] Deployment (Docker, cloud hosting)
 - [ ] Fully bilingual FR/EN interface
 
 ---
