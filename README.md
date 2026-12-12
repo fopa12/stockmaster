@@ -19,6 +19,7 @@
 </p>
 
 <p align="center"><a href="#english">English version below ↓</a></p>
+<p align="center"><b>🌐 Démo en ligne / Live demo : <a href="https://stockmaster-web-five.vercel.app">stockmaster-web-five.vercel.app</a></b></p>
 
 ![Tableau de bord](docs/screenshots/02-tableau-de-bord.png)
 
