@@ -132,3 +132,34 @@ Dans le projet `stockmaster-demo-api` → Settings → Environment Variables, aj
 ## D6. Partager
 
 C'est l'adresse de **l'interface de démo** qu'on met sur le CV, LinkedIn et le README, jamais celle de la version réelle.
+
+---
+
+# Intégration avec la boutique Kamershoes
+
+Chaque commande **payée** sur Kamershoes est envoyée à StockMaster (production), qui enregistre la vente
+« Kamershoes en ligne » et retire le stock de Winnipeg.
+
+## K1. Un secret partagé
+
+Génère une clé : `python -c "import secrets; print(secrets.token_urlsafe(48))"`. La même valeur va des deux côtés.
+
+| Projet Vercel | Variable | Valeur |
+|---|---|---|
+| API StockMaster (production) | `KAMERSHOES_WEBHOOK_SECRET` | la clé |
+| API Kamershoes | `STOCKMASTER_URL` | `https://<api-stockmaster>.vercel.app` |
+| API Kamershoes | `STOCKMASTER_WEBHOOK_SECRET` | la même clé |
+
+Puis **Redeploy** les deux API.
+
+## K2. Associer les articles
+
+Le site identifie chaque article par un numéro de variante (`#123`). À la première commande d'un article,
+StockMaster ne le connaît pas : la commande apparaît dans **Kamershoes → À traiter**. Choisis le SKU
+correspondant et clique sur **Associer et appliquer** : la vente est enregistrée, et les commandes suivantes
+de cet article passeront toutes seules.
+
+## K3. Si StockMaster était indisponible
+
+La commande reste payée côté boutique (le paiement n'est jamais bloqué). Pour la renvoyer :
+`POST /payments/admin/orders/{id}/sync-stockmaster` dans `/docs` de l'API Kamershoes. Aucun risque de doublon.

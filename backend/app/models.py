@@ -7,7 +7,7 @@ from decimal import Decimal
 import enum
 
 from sqlalchemy import (
-    String, Text, Integer, Numeric, Boolean, DateTime, ForeignKey,
+    JSON, String, Text, Integer, Numeric, Boolean, DateTime, ForeignKey,
     Enum, UniqueConstraint, CheckConstraint, func,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
@@ -255,3 +255,37 @@ class LoginAttempt(Base):
     email: Mapped[str] = mapped_column(String(255), index=True)
     ip: Mapped[str] = mapped_column(String(64), index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), index=True)
+
+
+# ---------- Intégration avec la boutique en ligne Kamershoes ----------
+
+class IntegrationMapping(Base):
+    """Fait correspondre un article du site (identifiant de variante Kamershoes) à un SKU de StockMaster."""
+    __tablename__ = "integration_mappings"
+    __table_args__ = (UniqueConstraint("source", "external_variant_id"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    source: Mapped[str] = mapped_column(String(30), default="kamershoes")
+    external_variant_id: Mapped[str] = mapped_column(String(64))
+    label: Mapped[str] = mapped_column(String(200))              # ex. « Bonanjo · 42 · Noir » tel qu'affiché sur le site
+    variant_id: Mapped[int] = mapped_column(ForeignKey("product_variants.id", ondelete="CASCADE"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    variant: Mapped[ProductVariant] = relationship()
+
+
+class IntegrationEvent(Base):
+    """Une commande reçue du site : son contenu brut, et ce que StockMaster en a fait."""
+    __tablename__ = "integration_events"
+    __table_args__ = (UniqueConstraint("source", "external_ref"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    source: Mapped[str] = mapped_column(String(30), default="kamershoes")
+    external_ref: Mapped[str] = mapped_column(String(50))        # ex. ATK-0042
+    status: Mapped[str] = mapped_column(String(20), index=True)  # applied | needs_mapping | failed
+    payload: Mapped[dict] = mapped_column(JSON)
+    message: Mapped[str | None] = mapped_column(Text)
+    sale_id: Mapped[int | None] = mapped_column(ForeignKey("sales.id", ondelete="SET NULL"))
+    attempts: Mapped[int] = mapped_column(Integer, default=1)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), index=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())

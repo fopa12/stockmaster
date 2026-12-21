@@ -28,6 +28,10 @@ class Settings(BaseSettings):
     cron_secret: str | None = None   # Vercel l'envoie à la tâche planifiée de remise à zéro
     allowed_origins: str = ""        # adresses d'interfaces autorisées en plus (séparées par des virgules)
 
+    # Intégration avec la boutique Kamershoes : secret partagé pour signer les commandes envoyées par le site
+    kamershoes_webhook_secret: str | None = None
+    integration_warehouse: str = "WPG"   # entrepôt d'où partent les commandes en ligne
+
     # Informations imprimées sur les factures
     company_name: str = "Kamershoes Canada"
     company_address: str = "Winnipeg (Manitoba), Canada"  # séparer les lignes par |

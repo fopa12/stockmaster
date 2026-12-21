@@ -18,7 +18,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import settings
 from app.database import SessionLocal
 from app.models import (
-    Base, Category, MovementType, Product, ProductVariant, Role, SaleStatus, StockMovement, User, Warehouse,
+    Base, Category, IntegrationEvent, IntegrationMapping, MovementType, Product, ProductVariant, Role, SaleStatus,
+    StockMovement, User, Warehouse,
 )
 from app.schemas_sales import SaleIn
 from app.security import hash_password
@@ -99,6 +100,18 @@ async def build_demo(session: AsyncSession) -> dict:
         await session.flush()
         variants[code] = p.variants
 
+    # 3 bis) Correspondances avec les articles du site Kamershoes (identifiants de variantes du site)
+    ext_ids: dict[int, str] = {}
+    colors = {"SAC-KRIBI": "Noir", "PF-BEPANDA": "Marron"}
+    n = 300
+    for (code, name, *_rest) in PRODUCTS:
+        for v in variants[code]:
+            n += 1
+            label = f"{name} · {v.size_eu}" if v.size_eu else f"{name} · {colors.get(code, 'Unique')}"
+            session.add(IntegrationMapping(source="kamershoes", external_variant_id=str(n), label=label, variant_id=v.id))
+            ext_ids[v.id] = (str(n), label)
+    await session.flush()
+
     # 4) Production à l'atelier, puis envois vers Winnipeg
     for batch, ago in (("PROD-A", 45), ("PROD-B", 24)):
         for vs in variants.values():
@@ -152,6 +165,29 @@ async def build_demo(session: AsyncSession) -> dict:
                 sales_made.append(sale)
             except HTTPException:
                 pass
+
+    # 5 bis) Journal d'intégration : chaque vente en ligne est arrivée du site, signée, puis appliquée
+    for sale in sales_made:
+        if sale.external_ref:
+            payload = {
+                "external_ref": sale.external_ref, "province": sale.province, "customer_name": sale.customer_name,
+                "lines": [{"external_variant_id": ext_ids[it.variant_id][0], "label": ext_ids[it.variant_id][1],
+                           "quantity": it.quantity, "unit_price": str(it.unit_price)} for it in sale.items],
+            }
+            session.add(IntegrationEvent(source="kamershoes", external_ref=sale.external_ref, status="applied",
+                                         payload=payload, sale_id=sale.id, attempts=1,
+                                         message=f"Vente {sale.number} enregistrée",
+                                         created_at=sale.created_at, updated_at=sale.created_at))
+    # … et une commande avec un nouveau coloris pas encore associé : à corriger dans l'écran Kamershoes
+    atk += 1
+    session.add(IntegrationEvent(
+        source="kamershoes", external_ref=f"ATK-{atk:04d}", status="needs_mapping", attempts=1,
+        payload={"external_ref": f"ATK-{atk:04d}", "province": "ON", "customer_name": "Chloé Lavoie",
+                 "lines": [{"external_variant_id": "399", "label": "Sac Kribi · Cognac", "quantity": 1,
+                            "unit_price": "219.99"}]},
+        message="Article(s) à associer : Sac Kribi · Cognac (#399)",
+        created_at=now - timedelta(hours=2), updated_at=now - timedelta(hours=2)))
+    await session.flush()
 
     # 6) Une annulation et un inventaire, pour que le journal montre tous les types
     if len(sales_made) > 5:

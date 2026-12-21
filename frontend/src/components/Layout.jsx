@@ -9,6 +9,7 @@ const NAV = [
   { to: "/stock", label: "Stock", icon: "box" },
   { to: "/ventes", label: "Ventes", icon: "receipt" },
   { to: "/rapports", label: "Rapports", icon: "chart", roles: ["manager"] },
+  { to: "/kamershoes", label: "Kamershoes", icon: "link", roles: ["manager"] },
   { to: "/utilisateurs", label: "Utilisateurs", icon: "users", roles: [] }, // [] = admin seulement
 ];
 

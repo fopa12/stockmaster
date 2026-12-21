@@ -15,7 +15,7 @@
   <img alt="FastAPI" src="https://img.shields.io/badge/FastAPI-async-009688?logo=fastapi&logoColor=white">
   <img alt="PostgreSQL" src="https://img.shields.io/badge/PostgreSQL-16+-4169E1?logo=postgresql&logoColor=white">
   <img alt="React" src="https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black">
-  <img alt="Tests" src="https://img.shields.io/badge/tests-56%20pytest-2e7d4f">
+  <img alt="Tests" src="https://img.shields.io/badge/tests-70%20pytest-2e7d4f">
 </p>
 
 <p align="center"><a href="#english">English version below ↓</a></p>
@@ -48,6 +48,7 @@ Il répond à un problème réel : suivre un stock réparti sur **deux continent
 | **Factures PDF** | Bilingues FR/EN, avec logo, numérotation continue, mention « ANNULÉE » si besoin. |
 | **Rapports** | Chiffre d'affaires HT, coût des marchandises, bénéfice brut, marge, rentabilité par produit, ventes par canal, **taxes perçues séparées** (à reverser), export Excel. |
 | **Utilisateurs et rôles** | Admin, gérant, magasinier, vendeur. Chaque écran et chaque route de l'API respecte le rôle. Un vendeur ne voit ni les coûts ni les marges. |
+| **Intégration boutique en ligne** | Chaque commande payée sur le site Kamershoes (Stripe) arrive dans StockMaster par un message **signé HMAC-SHA256**, devient une vente et retire le stock de Winnipeg. Les articles inconnus attendent dans une file « à associer », puis se relancent en un clic. |
 
 ### Décisions techniques
 
@@ -57,7 +58,8 @@ Il répond à un problème réel : suivre un stock réparti sur **deux continent
 - **Bénéfice exact dans le temps** : le prix et le coût sont figés sur chaque ligne de vente au moment de la vente.
 - **Argent en `Decimal`**, jamais en nombre à virgule flottante, arrondi comptable au cent.
 - **Numérotation des factures sans trou** : le numéro n'est attribué qu'une fois toutes les vérifications passées.
-- **Idempotence** : une même commande en ligne (`ATK-…`) ne peut pas être enregistrée deux fois. C'est la base de l'intégration prévue avec la boutique en ligne.
+- **Idempotence** : une même commande en ligne (`ATK-…`) ne peut pas être enregistrée deux fois, même envoyée plusieurs fois au même instant (`INSERT … ON CONFLICT` + verrou).
+- **Intégration robuste entre deux applications** : messages signés HMAC-SHA256 et horodatés (anti-falsification, anti-rejeu), file des commandes à corriger avec relance, et la boutique ne bloque jamais un paiement si StockMaster est indisponible.
 - **Journées comptées à l'heure de Winnipeg**, quel que soit le fuseau du serveur.
 - **Sécurité** : mots de passe bcrypt, jetons JWT à durée limitée, compte désactivé bloqué immédiatement, messages de connexion qui ne révèlent pas quels comptes existent, secrets hors du code (`.env`), refus de démarrer en ligne sans clé secrète solide, **blocage après 5 échecs de connexion** en 15 minutes par compte (20 par adresse IP), compteur stocké en base pour fonctionner sur plusieurs serveurs.
 - **Production et démonstration séparées** : le même code tourne en deux exemplaires, chacun avec sa propre base. La démo publique se remet à zéro chaque nuit (tâche planifiée Vercel protégée par un secret), ses comptes partagés ne peuvent pas être modifiés, et la remise à zéro refuse de s'exécuter sur une base qui n'est pas une base de démo.
@@ -69,7 +71,7 @@ flowchart LR
   U[Navigateur<br/>React 19 + Vite] -- "/api (JSON + JWT)" --> A[FastAPI<br/>async]
   A --> S[Services métier<br/>stock · taxes · factures]
   S --> D[(PostgreSQL<br/>SQLAlchemy 2 + Alembic)]
-  A -. "à venir : API + webhooks" .- K[Boutique en ligne<br/>Kamershoes Canada]
+  K[Boutique Kamershoes<br/>FastAPI + Stripe] -- "commande payée<br/>(signée HMAC, horodatée)" --> A
 ```
 
 **Mise en ligne** (détails dans [`docs/DEPLOIEMENT.md`](docs/DEPLOIEMENT.md)) :
@@ -85,7 +87,7 @@ flowchart LR
 | Base de données | PostgreSQL (verrous de ligne, contraintes, migrations versionnées) |
 | Frontend | React 19, React Router, Recharts, Vite, CSS sur mesure (responsive) |
 | Hébergement | Vercel (fonctions Python et site statique), Supabase et Neon (PostgreSQL managé) |
-| Qualité | 56 tests pytest sur une vraie base PostgreSQL, intégration continue GitHub Actions |
+| Qualité | 70 tests pytest sur une vraie base PostgreSQL, intégration continue GitHub Actions |
 
 ### Captures d'écran
 
@@ -130,7 +132,7 @@ pip install -r requirements-dev.txt
 pytest -v
 ```
 
-Les tests utilisent la base `stockmaster_test`, vidée avant chaque test. Par sécurité, ils refusent de démarrer si le nom de la base ne se termine pas par `_test`. Ils couvrent l'authentification, les droits par rôle, les tailles par catégorie, les transferts tout-ou-rien, la concurrence, les taxes des provinces, la numérotation, les annulations, les factures, les rapports et les protections de la démo publique et la limite des tentatives de connexion.
+Les tests utilisent la base `stockmaster_test`, vidée avant chaque test. Par sécurité, ils refusent de démarrer si le nom de la base ne se termine pas par `_test`. Ils couvrent l'authentification, les droits par rôle, les tailles par catégorie, les transferts tout-ou-rien, la concurrence, les taxes des provinces, la numérotation, les annulations, les factures, les rapports et les protections de la démo publique, la limite des tentatives de connexion et l'intégration avec la boutique (signature, rejeu, doublons simultanés, articles à associer, reprise après rupture de stock).
 
 ### Feuille de route
 
@@ -138,7 +140,7 @@ Les tests utilisent la base `stockmaster_test`, vidée avant chaque test. Par s�
 - [x] Tests automatisés et intégration continue
 - [x] Mise en ligne : production (Vercel + Supabase) et démo publique (Vercel + Neon)
 - [x] Limite de tentatives de connexion
-- [ ] Connexion à la boutique en ligne Kamershoes (réservation de stock au paiement, webhooks)
+- [x] Connexion à la boutique en ligne Kamershoes (commandes payées signées, file à associer, relance)
 - [ ] Interface entièrement bilingue FR/EN
 
 ---
@@ -161,6 +163,7 @@ It solves a real business problem: tracking inventory split across **two contine
 | **PDF invoices** | Bilingual FR/EN, branded, gap-free numbering, clearly marked "CANCELLED" when voided. |
 | **Reports** | Net revenue, cost of goods sold, gross profit, margin, profitability per product, sales by channel, **taxes collected kept separate** (owed to government), Excel export. |
 | **Users and roles** | Admin, manager, storekeeper, seller, enforced on every screen and every API route. Sellers never see costs or margins. |
+| **E-commerce integration** | Every order paid on the Kamershoes store (Stripe) reaches StockMaster as an **HMAC-SHA256 signed** message, becomes a sale and decrements Winnipeg stock. Unknown items wait in a "to map" queue and are replayed in one click. |
 
 ### Engineering highlights
 
@@ -170,14 +173,15 @@ It solves a real business problem: tracking inventory split across **two contine
 - **Historical accuracy**: price and cost are frozen on each sale line.
 - **Money as `Decimal`** with accounting rounding, never floats.
 - **Gap-free invoice numbers**, assigned only after every check passes.
-- **Idempotency**: an online order (`ATK-…`) can never be recorded twice, the foundation for the planned e-commerce integration.
+- **Idempotency**: an online order (`ATK-…`) can never be recorded twice, even when sent several times at once (`INSERT … ON CONFLICT` + row lock).
+- **Robust service-to-service integration**: signed, timestamped messages (tamper- and replay-proof), a reconciliation queue with replay, and the store never blocks a payment if StockMaster is down.
 - **Business days in Winnipeg time**, whatever the server time zone.
 - **Security**: bcrypt passwords, short-lived JWTs, deactivated accounts blocked instantly, non-enumerating login errors, secrets kept out of the code, refuses to start online without a strong secret key, **login lockout after 5 failures** in 15 minutes per account (20 per IP), counted in the database so it works across serverless instances.
 - **Separate production and demo**: the same code runs as two instances with their own databases. The public demo resets every night (Vercel cron protected by a secret), its shared accounts can't be modified, and the reset refuses to run on a non-demo database.
 
 ### Stack
 
-Python · FastAPI (async) · SQLAlchemy 2 · Alembic · PostgreSQL · Pydantic · React 19 · Vite · Recharts · pytest (56 tests) · GitHub Actions · Vercel · Supabase · Neon
+Python · FastAPI (async) · SQLAlchemy 2 · Alembic · PostgreSQL · Pydantic · React 19 · Vite · Recharts · pytest (70 tests) · GitHub Actions · Vercel · Supabase · Neon
 
 | | Frontend | API | Database |
 |---|---|---|---|
@@ -194,7 +198,7 @@ See the **Installation** and **Tests** sections above: the commands are the same
 - [x] Automated tests and continuous integration
 - [x] Deployment: production (Vercel + Supabase) and public demo (Vercel + Neon)
 - [x] Login rate limiting
-- [ ] Integration with the Kamershoes online store (stock reservation at checkout, webhooks)
+- [x] Integration with the Kamershoes online store (signed paid orders, mapping queue, replay)
 - [ ] Fully bilingual FR/EN interface
 
 ---

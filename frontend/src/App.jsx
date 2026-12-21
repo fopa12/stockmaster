@@ -11,6 +11,7 @@ import NewSale from "./pages/NewSale";
 import SaleDetail from "./pages/SaleDetail";
 import Reports from "./pages/Reports";
 import Users from "./pages/Users";
+import Integration from "./pages/Integration";
 
 function Protected({ children }) {
   const { user, loading } = useAuth();
@@ -38,6 +39,7 @@ export default function App() {
         <Route path="ventes/nouvelle" element={<RoleRoute roles={["seller", "manager"]}><NewSale /></RoleRoute>} />
         <Route path="ventes/:id" element={<SaleDetail />} />
         <Route path="rapports" element={<RoleRoute roles={["manager"]}><Reports /></RoleRoute>} />
+        <Route path="kamershoes" element={<RoleRoute roles={["manager"]}><Integration /></RoleRoute>} />
         <Route path="utilisateurs" element={<RoleRoute roles={[]}><Users /></RoleRoute>} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />

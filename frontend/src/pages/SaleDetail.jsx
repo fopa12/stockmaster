@@ -44,7 +44,7 @@ export default function SaleDetail() {
           <h1 className="page-title">{s.number} <span className={`status ${s.status}`}>{STATUS[s.status]}</span></h1>
           <p className="muted">
             {date(s.created_at)} · {CHANNELS[s.channel]}{s.external_ref && ` · ${s.external_ref}`}
-            {s.seller_name && ` · par ${s.seller_name}`}
+            {s.seller_name ? ` · par ${s.seller_name}` : s.channel === "kamershoes" ? " · reçue automatiquement du site" : ""}
           </p>
         </div>
         <div className="actions">
