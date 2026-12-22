@@ -163,3 +163,29 @@ de cet article passeront toutes seules.
 
 La commande reste payée côté boutique (le paiement n'est jamais bloqué). Pour la renvoyer :
 `POST /payments/admin/orders/{id}/sync-stockmaster` dans `/docs` de l'API Kamershoes. Aucun risque de doublon.
+
+---
+
+# Mot de passe oublié
+
+| Qui a oublié ? | Que faire |
+|---|---|
+| Un employé (vendeur, magasinier, gérant) | Un administrateur ouvre **Utilisateurs**, clique sur le compte et choisit un nouveau mot de passe. |
+| Un administrateur, s'il en reste un autre | L'autre administrateur fait la même chose dans **Utilisateurs**. |
+| Le **seul** administrateur | Procédure de secours ci-dessous (accès à la base de données nécessaire). |
+
+**Conseil :** crée un **deuxième compte administrateur** (une autre adresse e-mail à toi) et garde ses identifiants dans ton gestionnaire de mots de passe.
+
+## Procédure de secours (production Supabase)
+
+Depuis `backend`, dans PowerShell, avec l'environnement Python activé :
+
+```powershell
+$env:DATABASE_URL = '<adresse Supabase « Session pooler », port 5432>'
+cls
+python -m app.reset_password
+Remove-Item Env:DATABASE_URL
+```
+
+Le script demande l'e-mail du compte puis le nouveau mot de passe (deux fois, sans l'afficher). Il réactive le
+compte s'il était désactivé et lève le blocage dû aux échecs de connexion.
