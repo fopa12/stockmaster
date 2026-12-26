@@ -97,9 +97,9 @@ class ProductOut(ORM):
     description: str | None
     category: CategoryOut
     supplier_id: int | None
-    cost_price: Decimal
+    cost_price: Decimal | None  # masqué (None) pour le vendeur et le magasinier
     sale_price: Decimal
-    margin_percent: float
+    margin_percent: float | None
     is_active: bool
     total_available: int = 0
     variants: list[VariantOut] = []

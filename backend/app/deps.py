@@ -27,6 +27,11 @@ async def get_current_user(
     return user
 
 
+def sees_finance(user: User) -> bool:
+    """Coûts, marges et bénéfices : réservés à l'administrateur et au gérant (vérifié côté serveur)."""
+    return user.role in (Role.ADMIN, Role.MANAGER)
+
+
 def require_roles(*roles: Role):
     """Usage : user: User = Depends(require_roles(Role.ADMIN, Role.MANAGER)). L'admin passe toujours."""
     async def checker(user: User = Depends(get_current_user)) -> User:

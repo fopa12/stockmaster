@@ -27,8 +27,10 @@ async def test_vente_retire_le_stock_et_calcule_le_benefice(client, auth, bonanj
     assert r.status_code == 201
     s = r.json()
     assert s["subtotal"] == "249.98" and s["total"] == "287.42"
-    assert s["gross_profit"] == "159.98"          # 2 × (124,99 − 45,00)
+    assert s["gross_profit"] is None              # le vendeur ne voit pas le bénéfice
     assert s["seller_name"] == "Vendeur"
+    vu_par_gerant = (await client.get(f"/api/sales/{s['id']}", headers=await auth("gerant"))).json()
+    assert vu_par_gerant["gross_profit"] == "159.98"   # 2 × (124,99 − 45,00)
     assert await stock_of(client, await auth("admin"), "BONANJO-42", "WPG") == 8
 
 
@@ -102,3 +104,27 @@ async def test_tableau_de_bord_cache_les_finances_au_vendeur(client, auth, bonan
     assert d["month_profit"] is None and d["stock_value_cost"] is None
     d = (await client.get("/api/dashboard", headers=await auth("gerant"))).json()
     assert d["stock_units"] == 15 and d["stock_value_cost"] == "675.00"
+
+
+async def test_couts_et_marges_masques_pour_vendeur_et_magasinier(client, auth, bonanjo):
+    """Le vendeur et le magasinier ne reçoivent jamais les coûts ni les marges, même en appelant l'API directement."""
+    r = await client.post("/api/sales", headers=await auth("vendeur"), json={
+        "province": "MB", "lines": [{"sku": "BONANJO-42", "quantity": 1}],
+    })
+    assert r.status_code == 201, r.text
+    sale = r.json()
+    assert sale["gross_profit"] is None and sale["cost_total"] is None and sale["margin_percent"] is None
+    assert sale["items"][0]["unit_cost"] is None and sale["items"][0]["line_profit"] is None
+
+    for name in ("vendeur", "magasinier"):
+        h = await auth(name)
+        p = (await client.get("/api/products", headers=h)).json()["items"][0]
+        assert p["cost_price"] is None and p["margin_percent"] is None
+        assert (await client.get(f"/api/products/{p['id']}", headers=h)).json()["cost_price"] is None
+        assert (await client.get("/api/sales", headers=h)).json()[0]["gross_profit"] is None
+        assert (await client.get(f"/api/sales/{sale['id']}", headers=h)).json()["gross_profit"] is None
+
+    # Le gérant, lui, voit tout
+    h = await auth("gerant")
+    assert (await client.get(f"/api/sales/{sale['id']}", headers=h)).json()["gross_profit"] == "79.99"
+    assert (await client.get("/api/products", headers=h)).json()["items"][0]["cost_price"] == "45.00"

@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.database import get_session
-from app.deps import get_current_user, require_roles
+from app.deps import get_current_user, require_roles, sees_finance
 from app.invoice import build_invoice_pdf
 from app.models import (
     MovementType, Product, ProductVariant, Role, Sale, SaleChannel, SaleItem, SaleStatus, User, Warehouse,
@@ -39,7 +39,7 @@ async def _load_sale(session: AsyncSession, sale_id: int) -> Sale:
     return sale
 
 
-async def _to_out(session: AsyncSession, sale: Sale) -> SaleOut:
+async def _to_out(session: AsyncSession, sale: Sale, finance: bool = True) -> SaleOut:
     items, cost_total = [], Decimal("0")
     for it in sale.items:
         line_total = money(it.unit_price * it.quantity)
@@ -47,8 +47,8 @@ async def _to_out(session: AsyncSession, sale: Sale) -> SaleOut:
         cost_total += line_cost
         items.append(SaleItemOut(
             sku=it.variant.sku, product_name=it.variant.product.name, size_eu=it.variant.size_eu,
-            quantity=it.quantity, unit_price=it.unit_price, unit_cost=it.unit_cost,
-            line_total=line_total, line_profit=line_total - line_cost,
+            quantity=it.quantity, unit_price=it.unit_price, unit_cost=it.unit_cost if finance else None,
+            line_total=line_total, line_profit=line_total - line_cost if finance else None,
         ))
     profit = sale.subtotal - cost_total
     seller = await session.get(User, sale.created_by) if sale.created_by else None
@@ -57,8 +57,8 @@ async def _to_out(session: AsyncSession, sale: Sale) -> SaleOut:
         external_ref=sale.external_ref, customer_name=sale.customer_name,
         customer_email=sale.customer_email, province=sale.province,
         subtotal=sale.subtotal, gst=sale.gst, pst=sale.pst, hst=sale.hst, total=sale.total,
-        cost_total=cost_total, gross_profit=profit,
-        margin_percent=round(float(profit / sale.subtotal * 100), 1) if sale.subtotal else 0.0,
+        cost_total=cost_total if finance else None, gross_profit=profit if finance else None,
+        margin_percent=(round(float(profit / sale.subtotal * 100), 1) if sale.subtotal else 0.0) if finance else None,
         seller_name=seller.full_name if seller else None, created_at=sale.created_at, items=items,
     )
 
@@ -69,7 +69,7 @@ async def _to_out(session: AsyncSession, sale: Sale) -> SaleOut:
 async def create_sale(data: SaleIn, user: User = Depends(can_sell), session: AsyncSession = Depends(get_session)):
     sale = await record_sale(session, data, user)
     await session.commit()
-    return await _to_out(session, await _load_sale(session, sale.id))
+    return await _to_out(session, await _load_sale(session, sale.id), sees_finance(user))
 
 
 @router.get("/sales", response_model=list[SaleSummary])
@@ -80,8 +80,10 @@ async def list_sales(
     status_: SaleStatus | None = Query(None, alias="status"),
     q: str | None = Query(None, description="Numéro, référence ou nom du client"),
     limit: int = Query(100, ge=1, le=500),
+    user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ):
+    finance = sees_finance(user)
     cost = (select(func.coalesce(func.sum(SaleItem.unit_cost * SaleItem.quantity), 0))
             .where(SaleItem.sale_id == Sale.id).scalar_subquery())
     query = select(Sale, cost)
@@ -100,14 +102,15 @@ async def list_sales(
     return [
         SaleSummary(id=s.id, number=s.number, channel=s.channel, status=s.status,
                     customer_name=s.customer_name, province=s.province, total=s.total,
-                    gross_profit=s.subtotal - money(c), created_at=s.created_at)
+                    gross_profit=s.subtotal - money(c) if finance else None, created_at=s.created_at)
         for s, c in rows
     ]
 
 
 @router.get("/sales/{sale_id}", response_model=SaleOut)
-async def get_sale(sale_id: int, session: AsyncSession = Depends(get_session)):
-    return await _to_out(session, await _load_sale(session, sale_id))
+async def get_sale(sale_id: int, user: User = Depends(get_current_user),
+                   session: AsyncSession = Depends(get_session)):
+    return await _to_out(session, await _load_sale(session, sale_id), sees_finance(user))
 
 
 @router.post("/sales/{sale_id}/cancel", response_model=SaleOut)

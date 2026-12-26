@@ -4,7 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.database import get_session
-from app.deps import get_current_user, require_roles
+from app.deps import get_current_user, require_roles, sees_finance
 from app.models import Category, Product, ProductVariant, Role, StockLevel, Supplier, User
 from app.schemas import (
     ProductCreate, ProductList, ProductOut, ProductUpdate,
@@ -39,8 +39,8 @@ def _size_order(v: ProductVariant):
         return (1, 0.0)
 
 
-async def _to_out(session: AsyncSession, products: list[Product]) -> list[ProductOut]:
-    """Ajoute le stock par entrepôt et la marge à chaque produit."""
+async def _to_out(session: AsyncSession, products: list[Product], finance: bool = True) -> list[ProductOut]:
+    """Ajoute le stock par entrepôt et la marge à chaque produit (coût et marge masqués si finance=False)."""
     variant_ids = [v.id for p in products for v in p.variants]
     levels: dict[int, list[StockLevel]] = {}
     if variant_ids:
@@ -71,8 +71,8 @@ async def _to_out(session: AsyncSession, products: list[Product]) -> list[Produc
         margin = float((p.sale_price - p.cost_price) / p.sale_price * 100) if p.sale_price else 0.0
         result.append(ProductOut(
             id=p.id, code=p.code, name=p.name, name_en=p.name_en, description=p.description,
-            category=p.category, supplier_id=p.supplier_id, cost_price=p.cost_price,
-            sale_price=p.sale_price, margin_percent=round(margin, 1), is_active=p.is_active,
+            category=p.category, supplier_id=p.supplier_id, cost_price=p.cost_price if finance else None,
+            sale_price=p.sale_price, margin_percent=round(margin, 1) if finance else None, is_active=p.is_active,
             variants=variants_out, total_available=sum(v.total_available for v in variants_out),
         ))
     return result
@@ -106,6 +106,7 @@ async def list_products(
     active_only: bool = True,
     skip: int = Query(0, ge=0),
     limit: int = Query(50, ge=1, le=200),
+    user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ):
     query = select(Product)
@@ -122,13 +123,14 @@ async def list_products(
         query.order_by(Product.name).offset(skip).limit(limit)
         .options(selectinload(Product.category), selectinload(Product.variants))
     )).all()
-    return ProductList(total=total, items=await _to_out(session, list(products)))
+    return ProductList(total=total, items=await _to_out(session, list(products), sees_finance(user)))
 
 
 @router.get("/{product_id}", response_model=ProductOut)
-async def get_product(product_id: int, session: AsyncSession = Depends(get_session)):
+async def get_product(product_id: int, user: User = Depends(get_current_user),
+                      session: AsyncSession = Depends(get_session)):
     product = await _load_product(session, product_id)
-    return (await _to_out(session, [product]))[0]
+    return (await _to_out(session, [product], sees_finance(user)))[0]
 
 
 @router.post("", response_model=ProductOut, status_code=status.HTTP_201_CREATED)
@@ -149,7 +151,7 @@ async def create_product(data: ProductCreate, _: User = Depends(can_edit), sessi
         ))
     session.add(product)
     await session.commit()
-    return await get_product(product.id, session)
+    return (await _to_out(session, [await _load_product(session, product.id)]))[0]
 
 
 @router.patch("/{product_id}", response_model=ProductOut)
@@ -172,7 +174,7 @@ async def update_product(product_id: int, data: ProductUpdate, _: User = Depends
         setattr(product, field, value)
     await session.commit()
     session.expire_all()
-    return await get_product(product_id, session)
+    return (await _to_out(session, [await _load_product(session, product_id)]))[0]
 
 
 @router.delete("/{product_id}", status_code=status.HTTP_204_NO_CONTENT)

@@ -42,9 +42,9 @@ class SaleItemOut(BaseModel):
     size_eu: str | None
     quantity: int
     unit_price: Decimal
-    unit_cost: Decimal
+    unit_cost: Decimal | None  # masqué pour le vendeur et le magasinier
     line_total: Decimal
-    line_profit: Decimal
+    line_profit: Decimal | None
 
 
 class SaleOut(BaseModel):
@@ -61,9 +61,9 @@ class SaleOut(BaseModel):
     pst: Decimal
     hst: Decimal
     total: Decimal
-    cost_total: Decimal
-    gross_profit: Decimal
-    margin_percent: float
+    cost_total: Decimal | None
+    gross_profit: Decimal | None
+    margin_percent: float | None
     seller_name: str | None
     created_at: datetime
     items: list[SaleItemOut]
@@ -77,7 +77,7 @@ class SaleSummary(BaseModel):
     customer_name: str | None
     province: str | None
     total: Decimal
-    gross_profit: Decimal
+    gross_profit: Decimal | None
     created_at: datetime
 
 
