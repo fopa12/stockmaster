@@ -15,7 +15,7 @@
   <img alt="FastAPI" src="https://img.shields.io/badge/FastAPI-async-009688?logo=fastapi&logoColor=white">
   <img alt="PostgreSQL" src="https://img.shields.io/badge/PostgreSQL-16+-4169E1?logo=postgresql&logoColor=white">
   <img alt="React" src="https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black">
-  <img alt="Tests" src="https://img.shields.io/badge/tests-70%20pytest-2e7d4f">
+  <img alt="Tests" src="https://img.shields.io/badge/tests-79%20pytest-2e7d4f">
 </p>
 
 <p align="center"><a href="#english">English version below ↓</a></p>
@@ -48,7 +48,7 @@ Il répond à un problème réel : suivre un stock réparti sur **deux continent
 | **Factures PDF** | Bilingues FR/EN, avec logo, numérotation continue, mention « ANNULÉE » si besoin. |
 | **Rapports** | Chiffre d'affaires HT, coût des marchandises, bénéfice brut, marge, rentabilité par produit, ventes par canal, **taxes perçues séparées** (à reverser), export Excel. |
 | **Utilisateurs et rôles** | Admin, gérant, magasinier, vendeur. Chaque écran et chaque route de l'API respecte le rôle. Un vendeur ne voit ni les coûts ni les marges. |
-| **Intégration boutique en ligne** | Chaque commande payée sur le site Kamershoes (Stripe) arrive dans StockMaster par un message **signé HMAC-SHA256**, devient une vente et retire le stock de Winnipeg. Les articles inconnus attendent dans une file « à associer », puis se relancent en un clic. |
+| **Intégration boutique en ligne** | Chaque commande payée sur le site Kamershoes (Stripe) arrive dans StockMaster par un message **signé HMAC-SHA256**, devient une vente et retire le stock de Winnipeg ; en retour, chaque changement du stock de Winnipeg est renvoyé au site (signé lui aussi). Les articles inconnus attendent dans une file « à associer », puis se relancent en un clic. |
 
 ### Décisions techniques
 
@@ -72,6 +72,7 @@ flowchart LR
   A --> S[Services métier<br/>stock · taxes · factures]
   S --> D[(PostgreSQL<br/>SQLAlchemy 2 + Alembic)]
   K[Boutique Kamershoes<br/>FastAPI + Stripe] -- "commande payée<br/>(signée HMAC, horodatée)" --> A
+  A -- "stock de Winnipeg<br/>(signé HMAC)" --> K
 ```
 
 **Mise en ligne** (détails dans [`docs/DEPLOIEMENT.md`](docs/DEPLOIEMENT.md)) :
@@ -87,7 +88,7 @@ flowchart LR
 | Base de données | PostgreSQL (verrous de ligne, contraintes, migrations versionnées) |
 | Frontend | React 19, React Router, Recharts, Vite, CSS sur mesure (responsive) |
 | Hébergement | Vercel (fonctions Python et site statique), Supabase et Neon (PostgreSQL managé) |
-| Qualité | 70 tests pytest sur une vraie base PostgreSQL, intégration continue GitHub Actions |
+| Qualité | 79 tests pytest sur une vraie base PostgreSQL, intégration continue GitHub Actions |
 
 ### Captures d'écran
 
@@ -140,7 +141,7 @@ Les tests utilisent la base `stockmaster_test`, vidée avant chaque test. Par s�
 - [x] Tests automatisés et intégration continue
 - [x] Mise en ligne : production (Vercel + Supabase) et démo publique (Vercel + Neon)
 - [x] Limite de tentatives de connexion
-- [x] Connexion à la boutique en ligne Kamershoes (commandes payées signées, file à associer, relance)
+- [x] Connexion à la boutique en ligne Kamershoes (commandes payées signées, file à associer, relance, stock du site synchronisé automatiquement)
 - [ ] Interface entièrement bilingue FR/EN
 
 ---
@@ -163,7 +164,7 @@ It solves a real business problem: tracking inventory split across **two contine
 | **PDF invoices** | Bilingual FR/EN, branded, gap-free numbering, clearly marked "CANCELLED" when voided. |
 | **Reports** | Net revenue, cost of goods sold, gross profit, margin, profitability per product, sales by channel, **taxes collected kept separate** (owed to government), Excel export. |
 | **Users and roles** | Admin, manager, storekeeper, seller, enforced on every screen and every API route. Sellers never see costs or margins. |
-| **E-commerce integration** | Every order paid on the Kamershoes store (Stripe) reaches StockMaster as an **HMAC-SHA256 signed** message, becomes a sale and decrements Winnipeg stock. Unknown items wait in a "to map" queue and are replayed in one click. |
+| **E-commerce integration** | Every order paid on the Kamershoes store (Stripe) reaches StockMaster as an **HMAC-SHA256 signed** message, becomes a sale and decrements Winnipeg stock; in return, every Winnipeg stock change is pushed back to the store (signed too). Unknown items wait in a "to map" queue and are replayed in one click. |
 
 ### Engineering highlights
 
@@ -181,7 +182,7 @@ It solves a real business problem: tracking inventory split across **two contine
 
 ### Stack
 
-Python · FastAPI (async) · SQLAlchemy 2 · Alembic · PostgreSQL · Pydantic · React 19 · Vite · Recharts · pytest (70 tests) · GitHub Actions · Vercel · Supabase · Neon
+Python · FastAPI (async) · SQLAlchemy 2 · Alembic · PostgreSQL · Pydantic · React 19 · Vite · Recharts · pytest (79 tests) · GitHub Actions · Vercel · Supabase · Neon
 
 | | Frontend | API | Database |
 |---|---|---|---|
@@ -198,7 +199,7 @@ See the **Installation** and **Tests** sections above: the commands are the same
 - [x] Automated tests and continuous integration
 - [x] Deployment: production (Vercel + Supabase) and public demo (Vercel + Neon)
 - [x] Login rate limiting
-- [x] Integration with the Kamershoes online store (signed paid orders, mapping queue, replay)
+- [x] Integration with the Kamershoes online store (signed paid orders, mapping queue, replay, automatic store stock sync)
 - [ ] Fully bilingual FR/EN interface
 
 ---

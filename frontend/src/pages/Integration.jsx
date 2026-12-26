@@ -126,6 +126,18 @@ export default function Integration() {
     }
   };
 
+  const syncStock = async () => {
+    setBusy(true);
+    try {
+      const r = await api("/integrations/kamershoes/stock-sync", { method: "POST" });
+      setNotice({ type: "ok", text: `Stock du site synchronisé : ${r.sent} article(s) envoyés depuis ${st.warehouse} (${r.detail}).` });
+    } catch (e) {
+      setNotice({ type: "err", text: e.message });
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const removeMapping = async (m) => {
     await api(`/integrations/kamershoes/mappings/${m.id}`, { method: "DELETE" });
     load();
@@ -138,13 +150,21 @@ export default function Integration() {
       <div className="page-head">
         <div>
           <h1 className="page-title">Intégration Kamershoes</h1>
-          <p className="muted">Chaque commande payée sur la boutique en ligne arrive ici et retire le stock de {st.warehouse}.</p>
+          <p className="muted">Chaque commande payée sur la boutique en ligne arrive ici et retire le stock de {st.warehouse}.
+            {st.stock_sync && <> Dans l'autre sens, chaque changement du stock de {st.warehouse} est renvoyé automatiquement au site.</>}</p>
         </div>
-        {st.demo && (
-          <button className="btn-gold" disabled={busy} onClick={simulate}>
-            {busy ? "Envoi…" : "⚡ Simuler une commande Kamershoes"}
-          </button>
-        )}
+        <div className="head-actions">
+          {st.stock_sync && (
+            <button className="btn-light" disabled={busy} onClick={syncStock}>
+              {busy ? "Envoi…" : "↻ Synchroniser le stock du site"}
+            </button>
+          )}
+          {st.demo && (
+            <button className="btn-gold" disabled={busy} onClick={simulate}>
+              {busy ? "Envoi…" : "⚡ Simuler une commande Kamershoes"}
+            </button>
+          )}
+        </div>
       </div>
 
       <Notice notice={notice} onDone={() => setNotice(null)} />

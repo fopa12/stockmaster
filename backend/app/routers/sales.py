@@ -18,6 +18,7 @@ from app.schemas_sales import (
 )
 from app.services.sales import record_sale
 from app.services.stock import apply_movement
+from app.services.stock_push import push_touched
 from app.taxes import money
 
 router = APIRouter(tags=["Ventes et rapports"], dependencies=[Depends(get_current_user)])
@@ -69,6 +70,7 @@ async def _to_out(session: AsyncSession, sale: Sale, finance: bool = True) -> Sa
 async def create_sale(data: SaleIn, user: User = Depends(can_sell), session: AsyncSession = Depends(get_session)):
     sale = await record_sale(session, data, user)
     await session.commit()
+    await push_touched(session)
     return await _to_out(session, await _load_sale(session, sale.id), sees_finance(user))
 
 
@@ -135,6 +137,7 @@ async def cancel_sale(
         )
     sale.status = SaleStatus.CANCELLED
     await session.commit()
+    await push_touched(session)
     return await _to_out(session, await _load_sale(session, sale_id))
 
 

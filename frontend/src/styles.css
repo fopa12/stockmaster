@@ -349,3 +349,7 @@ td.pos, strong.pos { color: var(--green); }
 .fix-line { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-size: 14px; }
 .fix-line select { padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; min-width: 260px; }
 .as-button { background: none; border: 0; padding: 0; }
+
+/* Écran Kamershoes : plusieurs boutons dans l'en-tête */
+.head-actions { display: flex; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
+.page-head .btn-light { padding: 10px 18px; }

@@ -138,7 +138,9 @@ C'est l'adresse de **l'interface de démo** qu'on met sur le CV, LinkedIn et le 
 # Intégration avec la boutique Kamershoes
 
 Chaque commande **payée** sur Kamershoes est envoyée à StockMaster (production), qui enregistre la vente
-« Kamershoes en ligne » et retire le stock de Winnipeg.
+« Kamershoes en ligne » et retire le stock de Winnipeg. **Dans l'autre sens**, chaque changement du stock de
+Winnipeg (réception, transfert, inventaire, vente, annulation) est renvoyé au site, qui affiche alors ce
+qui est vraiment en rayon.
 
 ## K1. Un secret partagé
 
@@ -147,6 +149,7 @@ Génère une clé : `python -c "import secrets; print(secrets.token_urlsafe(48))
 | Projet Vercel | Variable | Valeur |
 |---|---|---|
 | API StockMaster (production) | `KAMERSHOES_WEBHOOK_SECRET` | la clé |
+| API StockMaster (production) | `KAMERSHOES_API_URL` | `https://<api-kamershoes>.vercel.app` (sans `/` à la fin) |
 | API Kamershoes | `STOCKMASTER_URL` | `https://<api-stockmaster>.vercel.app` |
 | API Kamershoes | `STOCKMASTER_WEBHOOK_SECRET` | la même clé |
 
@@ -158,6 +161,20 @@ Le site identifie chaque article par un numéro de variante (`#123`). À la prem
 StockMaster ne le connaît pas : la commande apparaît dans **Kamershoes → À traiter**. Choisis le SKU
 correspondant et clique sur **Associer et appliquer** : la vente est enregistrée, et les commandes suivantes
 de cet article passeront toutes seules.
+
+Une fois un article associé, StockMaster envoie tout de suite son stock de Winnipeg au site.
+
+## K2 bis. Stock du site automatique
+
+- Le stock d'un article **associé** est désormais piloté par StockMaster : une modification faite à la main
+  dans l'espace Gestion du site sera remplacée au prochain mouvement de Winnipeg. Les arrivages se saisissent
+  dans StockMaster (**Réception** à WPG, ou **Transfert** DLA → WPG).
+- Le site reçoit la quantité **disponible** (stock − réservé), jamais un nombre négatif.
+- Message signé avec le même secret, refusé après 5 minutes ; route du site : `POST /integrations/stockmaster/stock`.
+- Si le site était injoignable au moment d'un mouvement (rare), l'opération de stock est quand même enregistrée.
+  Bouton **↻ Synchroniser le stock du site** de l'écran **Kamershoes** : renvoie tout le stock de Winnipeg en une fois.
+  À faire aussi après la première mise en service.
+- La démo n'a pas `KAMERSHOES_API_URL` : elle n'envoie jamais rien au vrai site.
 
 ## K3. Si StockMaster était indisponible
 

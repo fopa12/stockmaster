@@ -18,6 +18,7 @@ from app.models import (
 from app.services.integration import (
     SOURCE, apply_event, receive_order, sign, verify_signature,
 )
+from app.services import stock_push
 
 router = APIRouter(prefix="/integrations/kamershoes", tags=["Intégration Kamershoes"])
 can_manage = require_roles(Role.MANAGER)
@@ -75,6 +76,7 @@ async def receive(
     if not isinstance(payload, dict):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "JSON invalide")
     event = await receive_order(session, payload)
+    await stock_push.push_touched(session)  # le site reçoit le nouveau stock de Winnipeg
     return {"status": event.status, "message": event.message, "sale_id": event.sale_id}
 
 
@@ -92,6 +94,7 @@ async def integration_status(_: User = Depends(can_manage), session: AsyncSessio
         "endpoint": "/api/integrations/kamershoes/orders",
         "warehouse": settings.integration_warehouse,
         "counts": {k: counts.get(k, 0) for k in ("applied", "needs_mapping", "failed")},
+        "stock_sync": stock_push.configured(),
         "last_event_at": last,
     }
 
@@ -125,6 +128,7 @@ async def retry_event(event_id: int, _: User = Depends(can_manage), session: Asy
         await apply_event(session, ev)
         await session.commit()
         await session.refresh(ev)  # updated_at est recalculé par la base
+        await stock_push.push_touched(session)
     number = await session.scalar(select(Sale.number).where(Sale.id == ev.sale_id)) if ev.sale_id else None
     item = EventOut.model_validate(ev)
     item.sale_number = number
@@ -157,6 +161,7 @@ async def save_mapping(data: MappingIn, _: User = Depends(can_manage), session: 
                                label=data.label, variant_id=variant.id)
         session.add(m)
     await session.commit()
+    await stock_push.push(session, {variant.id})  # le site prend tout de suite le stock de WPG de cet article
     return MappingOut(id=m.id, external_variant_id=m.external_variant_id, label=m.label,
                       sku=variant.sku, product_name=variant.product.name)
 
@@ -168,6 +173,20 @@ async def delete_mapping(mapping_id: int, _: User = Depends(can_manage), session
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Association introuvable")
     await session.delete(m)
     await session.commit()
+
+
+# ---------- Stock du site ----------
+
+@router.post("/stock-sync")
+async def sync_site_stock(_: User = Depends(can_manage), session: AsyncSession = Depends(get_session)):
+    """Renvoie au site le stock disponible à Winnipeg de TOUS les articles associés (rattrapage après une panne)."""
+    if not stock_push.configured():
+        raise HTTPException(status.HTTP_409_CONFLICT,
+                            "Synchronisation non configurée : ajoute KAMERSHOES_API_URL et le secret partagé")
+    result = await stock_push.push(session)
+    if not result["ok"]:
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, f"Le site n'a pas répondu : {result['detail']}")
+    return result
 
 
 # ---------- Démo : une vraie commande signée, envoyée comme le ferait le site ----------
@@ -211,4 +230,5 @@ async def simulate_order(_: User = Depends(can_manage), session: AsyncSession = 
     secret = settings.kamershoes_webhook_secret or "secret-de-demonstration"
     verify_signature(body, ts, sign(secret, ts, body), secret=secret)
     event = await receive_order(session, json.loads(body))
+    await stock_push.push_touched(session)
     return {"external_ref": event.external_ref, "status": event.status, "message": event.message, "sale_id": event.sale_id}

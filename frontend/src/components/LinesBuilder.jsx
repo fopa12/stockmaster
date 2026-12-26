@@ -17,7 +17,7 @@ export default function LinesBuilder({ products, lines, setLines, sourceCode, wi
     setProductId(id);
     setQty({});
     const p = products.find((x) => String(x.id) === String(id));
-    setCost(p ? p.cost_price : "");
+    setCost(p?.cost_price ?? "");  // coût masqué (null) pour le magasinier : champ vide
   };
 
   const add = () => {

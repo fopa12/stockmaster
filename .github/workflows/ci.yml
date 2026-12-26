@@ -1,5 +1,5 @@
 # Vérification automatique à chaque envoi sur GitHub :
-# les 40 tests du backend sur un vrai PostgreSQL, puis la compilation du frontend.
+# tous les tests du backend sur un vrai PostgreSQL, puis la compilation du frontend.
 name: CI
 
 on:

@@ -13,6 +13,7 @@ from app.schemas_stock import (
     AdjustIn, AlertOut, LevelOut, MovementOut, OperationOut, ReceiveIn, TransferIn,
 )
 from app.services.stock import apply_movement, get_variant, get_warehouse, lock_level
+from app.services.stock_push import push_touched
 
 router = APIRouter(prefix="/stock", tags=["Stock"], dependencies=[Depends(get_current_user)])
 
@@ -43,6 +44,7 @@ async def receive(data: ReceiveIn, user: User = Depends(can_move), session: Asyn
         )
         out.append(_level_out(level, v.sku, wh.code))
     await session.commit()
+    await push_touched(session)  # stock du site mis à jour si WPG a changé
     total = sum(l.quantity for l in data.lines)
     return OperationOut(message=f"{total} article(s) reçu(s) à {wh.code}", levels=out)
 
@@ -65,6 +67,7 @@ async def transfer(data: TransferIn, user: User = Depends(can_move), session: As
         )
         out += [_level_out(lvl_src, v.sku, src.code), _level_out(lvl_dst, v.sku, dst.code)]
     await session.commit()
+    await push_touched(session)  # stock du site mis à jour si WPG a changé
     total = sum(l.quantity for l in data.lines)
     return OperationOut(message=f"{total} article(s) transféré(s) de {src.code} vers {dst.code} ({ref})", levels=out)
 
@@ -88,6 +91,7 @@ async def adjust(data: AdjustIn, user: User = Depends(can_move), session: AsyncS
         quantity=delta, reference="INVENTAIRE", note=data.reason, user_id=user.id,
     )
     await session.commit()
+    await push_touched(session)  # stock du site mis à jour si WPG a changé
     sign = "+" if delta > 0 else ""
     return OperationOut(message=f"Écart de {sign}{delta} enregistré pour {v.sku} à {wh.code}",
                         levels=[_level_out(level, v.sku, wh.code)])

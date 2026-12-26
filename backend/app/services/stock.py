@@ -73,6 +73,8 @@ async def apply_movement(
         )
 
     level.quantity += quantity
+    # Noté pour la synchronisation du stock du site, envoyée après le commit (services/stock_push.py)
+    session.info.setdefault("touched_stock", set()).add((variant.id, warehouse.id))
     session.add(StockMovement(
         variant_id=variant.id, warehouse_id=warehouse.id, type=type, quantity=quantity,
         reference=reference, note=note, unit_cost=unit_cost, user_id=user_id,

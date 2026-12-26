@@ -31,6 +31,8 @@ class Settings(BaseSettings):
     # Intégration avec la boutique Kamershoes : secret partagé pour signer les commandes envoyées par le site
     kamershoes_webhook_secret: str | None = None
     integration_warehouse: str = "WPG"   # entrepôt d'où partent les commandes en ligne
+    # Adresse de l'API de la boutique : StockMaster y envoie le stock disponible de WPG (vide = désactivé)
+    kamershoes_api_url: str | None = None
 
     # Informations imprimées sur les factures
     company_name: str = "Kamershoes Canada"
