@@ -16,6 +16,7 @@ from app.models import (
 from app.schemas_sales import (
     CancelIn, ProfitReport, SaleIn, SaleItemOut, SaleOut, SaleSummary, TopProduct,
 )
+from app.services.clientflow_push import push_sale
 from app.services.sales import record_sale
 from app.services.stock import apply_movement
 from app.services.stock_push import push_touched
@@ -71,7 +72,9 @@ async def create_sale(data: SaleIn, user: User = Depends(can_sell), session: Asy
     sale = await record_sale(session, data, user)
     await session.commit()
     await push_touched(session)
-    return await _to_out(session, await _load_sale(session, sale.id), sees_finance(user))
+    sale = await _load_sale(session, sale.id)
+    await push_sale(sale)
+    return await _to_out(session, sale, sees_finance(user))
 
 
 @router.get("/sales", response_model=list[SaleSummary])
@@ -138,7 +141,18 @@ async def cancel_sale(
     sale.status = SaleStatus.CANCELLED
     await session.commit()
     await push_touched(session)
-    return await _to_out(session, await _load_sale(session, sale_id))
+    sale = await _load_sale(session, sale_id)
+    await push_sale(sale)
+    return await _to_out(session, sale)
+
+
+@router.post("/sales/{sale_id}/sync-clientflow")
+async def resend_to_clientflow(sale_id: int, _: User = Depends(can_manage), session: AsyncSession = Depends(get_session)):
+    """Renvoie une vente directe au CRM (si l'envoi automatique a échoué). Sans risque de doublon."""
+    ok, detail = await push_sale(await _load_sale(session, sale_id))
+    if not ok:
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, f"ClientFlow : {detail}")
+    return {"detail": detail}
 
 
 @router.get("/sales/{sale_id}/invoice.pdf", response_class=Response)

@@ -19,6 +19,7 @@ if not TEST_DB.split("?")[0].rstrip("/").endswith("_test"):
     raise RuntimeError("Par sécurité, la base de test doit se terminer par _test (ex. stockmaster_test)")
 os.environ["DATABASE_URL"] = TEST_DB  # avant d'importer l'application
 os.environ["SECRET_KEY"] = "cle-de-test-uniquement-jamais-en-production-0123456789"
+os.environ["CLIENTFLOW_URL"] = ""  # les ventes de test ne partent jamais vers le vrai CRM
 
 import httpx  # noqa: E402
 import pytest  # noqa: E402

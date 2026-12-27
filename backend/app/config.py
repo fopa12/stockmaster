@@ -34,6 +34,11 @@ class Settings(BaseSettings):
     # Adresse de l'API de la boutique : StockMaster y envoie le stock disponible de WPG (vide = désactivé)
     kamershoes_api_url: str | None = None
 
+    # CRM ClientFlow : les ventes directes y sont envoyées, signées (vide = désactivé).
+    # Le secret doit être IDENTIQUE à STOCKMASTER_WEBHOOK_SECRET côté ClientFlow.
+    clientflow_url: str | None = None
+    clientflow_webhook_secret: str | None = None
+
     # Informations imprimées sur les factures
     company_name: str = "Kamershoes Canada"
     company_address: str = "Winnipeg (Manitoba), Canada"  # séparer les lignes par |
