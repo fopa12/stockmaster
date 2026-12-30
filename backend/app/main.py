@@ -2,7 +2,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import settings
-from app.routers import auth, dashboard, demo, integrations, products, reference, sales, stock
+from app.routers import auth, dashboard, datavision, demo, integrations, products, reference, sales, stock
 
 app = FastAPI(
     title="StockMaster API",
@@ -26,6 +26,7 @@ app.include_router(sales.router, prefix="/api")
 app.include_router(dashboard.router, prefix="/api")
 app.include_router(demo.router, prefix="/api")
 app.include_router(integrations.router, prefix="/api")
+app.include_router(datavision.router, prefix="/api")
 
 
 @app.get("/", include_in_schema=False)

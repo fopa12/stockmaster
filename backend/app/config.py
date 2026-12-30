@@ -39,6 +39,10 @@ class Settings(BaseSettings):
     clientflow_url: str | None = None
     clientflow_webhook_secret: str | None = None
 
+    # DataVision (analyse) : export en lecture seule, sans nom ni e-mail (vide = fermé).
+    datavision_secret: str | None = None      # IDENTIQUE à STOCKMASTER_SECRET côté DataVision
+    customer_key_secret: str | None = None    # anonymise les clients ; IDENTIQUE dans ClientFlow, jamais donné à DataVision
+
     # Informations imprimées sur les factures
     company_name: str = "Kamershoes Canada"
     company_address: str = "Winnipeg (Manitoba), Canada"  # séparer les lignes par |
